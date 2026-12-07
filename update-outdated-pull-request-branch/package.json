@@ -17,7 +17,7 @@
     "@biomejs/biome": "2.5.15",
     "@octokit/webhooks-types": "7.6.1",
     "@tsconfig/node24": "24.0.6",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@vercel/ncc": "0.45.0",
     "msw": "3.0.8",
     "pnpm": "12.23.0",
