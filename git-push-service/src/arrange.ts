@@ -19,6 +19,7 @@ type Inputs = {
 
 export const writeManifests = async (inputs: Inputs): Promise<void> => {
   await writeServiceManifest(inputs.manifests, `${inputs.workspace}/services/${inputs.service}/generated.yaml`)
+  await writeMetadata(inputs)
   await writeApplicationManifest(inputs)
 }
 
@@ -30,6 +31,20 @@ const writeServiceManifest = async (sourcePaths: string[], destinationPath: stri
   core.info(`Writing the service manifest to ${destinationPath}`)
   await io.mkdirP(path.dirname(destinationPath))
   await fs.writeFile(destinationPath, concatManifest)
+}
+
+// The top-level keys are the state of this action.
+// The annotations are arbitrary values given by the workflow.
+const writeMetadata = async (inputs: Inputs) => {
+  const metadata = {
+    'github.action': 'git-push-service',
+    'github.head-ref': inputs.currentHeadRef,
+    'github.head-sha': inputs.currentHeadSha,
+    annotations: parseApplicationAnnotations(inputs.applicationAnnotations),
+  }
+  const destination = `${inputs.workspace}/services/${inputs.service}/metadata.json`
+  core.info(`Writing the metadata to ${destination}`)
+  await fs.writeFile(destination, `${JSON.stringify(metadata, null, 2)}\n`)
 }
 
 const writeApplicationManifest = async (inputs: Inputs) => {
