@@ -181,6 +181,8 @@ spec:
     repoURL: https://github.com/octocat/manifests.git
     targetRevision: ns/project/overlay/namespace
     path: services/a
+    directory:
+      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: namespace
