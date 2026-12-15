@@ -81,7 +81,7 @@ jobs:
       - name: Set up an prebuilt branch
         working-directory: prebuilt-branch
         run: |
-          cp -av "$GITHUB_WORKSPACE/bootstrap-pull-request/tests/fixtures/prebuilt/." .
+          cp -av "$GITHUB_WORKSPACE/bootstrap-pull-request/tests/fixtures/prebuilt-metadata/." .
           git add .
           git commit -m "Add prebuilt branch for e2e-test of ${GITHUB_REF}"
           git push origin "HEAD:refs/heads/bootstrap-pull-request-e2e-prebuilt-${{ github.run_id }}"
@@ -94,6 +94,23 @@ jobs:
           prebuilt-branch: bootstrap-pull-request-e2e-prebuilt-${{ github.run_id }}
           substitute-variables: NAMESPACE=pr-${{ github.event.number }}
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ns/monorepo-deploy-actions/overlay-${{ github.run_id }}/pr-${{ github.event.number }}
+          path: namespace-branch
+      - name: Check the namespace branch
+        working-directory: namespace-branch
+        run: |
+          find . -type f -not -path './.git/*'
+          jq . services/a/metadata.json services/b/metadata.json
+          # metadata.json takes precedence over the Application manifest
+          jq -e '."github.action" == "bootstrap-pull-request"' services/a/metadata.json
+          jq -e '."github.head-sha" == "metadata-sha"' services/a/metadata.json
+          # The annotations of the prebuilt branch should not be inherited
+          jq -e '.annotations == {}' services/a/metadata.json
+          # Fallback to the Application manifest if metadata.json does not exist
+          jq -e '."github.head-sha" == "main-branch-sha"' services/b/metadata.json
+
       # This action should be idempotent
       - uses: ./bootstrap-pull-request
         with:
@@ -103,6 +120,17 @@ jobs:
           prebuilt-branch: bootstrap-pull-request-e2e-prebuilt-${{ github.run_id }}
           substitute-variables: NAMESPACE=pr-${{ github.event.number }}
           aggregate-prebuilt-services-to-namespace-directory: true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ns/monorepo-deploy-actions/overlay-${{ github.run_id }}/pr-${{ github.event.number }}
+          path: namespace-branch-aggregated
+      - name: Check the namespace branch with aggregate-prebuilt-services-to-namespace-directory
+        working-directory: namespace-branch-aggregated
+        run: |
+          find . -type f -not -path './.git/*'
+          test -f aggregated-services/.gitkeep
+          yq . aggregated-services/a--generated.yaml aggregated-services/b--generated.yaml
 
       - name: Clean up the namespace branch
         continue-on-error: true
