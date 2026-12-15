@@ -68,6 +68,10 @@ const writeApplicationManifest = async (inputs: Inputs) => {
         repoURL: `https://github.com/${inputs.destinationRepository}.git`,
         targetRevision: inputs.branch,
         path: `services/${inputs.service}`,
+        // metadata.json is not a Kubernetes manifest
+        directory: {
+          exclude: 'metadata.json',
+        },
       },
       destination: {
         server: `https://kubernetes.default.svc`,

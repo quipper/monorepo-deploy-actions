@@ -639,6 +639,8 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/a
+    directory:
+      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -665,6 +667,8 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/a
+    directory:
+      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -692,6 +696,8 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/b
+    directory:
+      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -719,6 +725,8 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/c
+    directory:
+      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123

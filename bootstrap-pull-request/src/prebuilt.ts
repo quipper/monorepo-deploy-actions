@@ -274,6 +274,10 @@ const writeApplication = async (inputs: WriteApplicationInputs) => {
         repoURL: `https://github.com/${inputs.applicationContext.destinationRepository}.git`,
         targetRevision: `ns/${inputs.applicationContext.project}/${inputs.applicationContext.overlay}/${inputs.applicationContext.namespace}`,
         path: `services/${inputs.service}`,
+        // metadata.json is not a Kubernetes manifest
+        directory: {
+          exclude: 'metadata.json',
+        },
       },
       destination: {
         server: `https://kubernetes.default.svc`,
