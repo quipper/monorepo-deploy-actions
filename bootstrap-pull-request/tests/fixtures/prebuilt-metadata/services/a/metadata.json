@@ -1,0 +1,8 @@
+{
+  "github.action": "git-push-service",
+  "github.head-ref": "main",
+  "github.head-sha": "metadata-sha",
+  "annotations": {
+    "argocd-commenter.int128.github.io/deployment-url": "https://api.github.com/repos/octocat/source-repository/deployments/1"
+  }
+}

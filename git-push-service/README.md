@@ -57,10 +57,29 @@ destination-repository (branch: ns/${project}/${overlay}/${namespace})
 |   └── ${namespace}--${service}.yaml
 └── services
     └── ${service}
-        └── generated.yaml
+        ├── generated.yaml
+        └── metadata.json
 ```
 
-It generates an `Application` manifest with the following properties:
+It generates `metadata.json` of the service.
+
+```json
+{
+  "github.action": "git-push-service",
+  "github.head-ref": "feature-x",
+  "github.head-sha": "0123456789abcdef0123456789abcdef01234567",
+  "annotations": {
+    "argocd-commenter.int128.github.io/deployment-url": "https://api.github.com/repos/octocat/source-repository/deployments/123"
+  }
+}
+```
+
+- The top-level keys are the state of this action.
+- `annotations` contains the keys given by `application-annotations`.
+  It is always written even if empty.
+  If a key conflicts with a top-level key, it does not overwrite the top-level key.
+
+It also generates an `Application` manifest with the following properties:
 
 - metadata
   - name: `${namespace}--${service}`

@@ -85,6 +85,7 @@ jobs:
       - run: find actual -type f
       - run: yq . actual/applications/ns-${{ github.run_number }}--a.yaml
       - run: yq . actual/services/a/generated.yaml
+      - run: jq . actual/services/a/metadata.json
 
       - name: clean up the branch
         continue-on-error: true

@@ -63,7 +63,23 @@ It creates the following directory structure.
 |   └── ${namespace}--${service}.yaml
 └── services
     └── ${service}
-        └── generated.yaml
+        ├── generated.yaml
+        └── metadata.json
+```
+
+This action writes `metadata.json` for each service copied from the prebuilt branch.
+It inherits `github.head-ref` and `github.head-sha` from `metadata.json` of the prebuilt branch.
+If it does not exist, this action reads the Application manifest of the prebuilt branch instead.
+It does not inherit `annotations`, because they are specific to the deployment of the prebuilt branch.
+
+```json
+{
+  "github.action": "bootstrap-pull-request",
+  "github.head-ref": "main",
+  "github.head-sha": "0123456789abcdef0123456789abcdef01234567",
+  "built-from-prebuilt-branch": "prebuilt/source-repository/main",
+  "annotations": {}
+}
 ```
 
 This action writes a service into the namespace branch by the following rules:
@@ -157,13 +173,23 @@ Here is the directory structure.
 
 ```
 .
+├── aggregated-services
+|   ├── .gitkeep
+|   └── ${prebuilt-service}--generated.yaml
 ├── applications
 |   ├── ${namespace}--${changed-service}.yaml
 |   └── ${namespace}--${prebuilt-service}--generated.yaml
 └── services
     └── ${changed-service}
-        └── generated.yaml
+        ├── generated.yaml
+        └── metadata.json
 ```
+
+This action writes the aggregated manifests into both `aggregated-services` and `applications`.
+It always creates `aggregated-services` even if there are no aggregated services,
+so that an Application can refer to the directory.
+It does not write `metadata.json` for the aggregated services,
+because they do not have their own Application.
 
 ## Specification
 

@@ -1,4 +1,3 @@
-import assert from 'node:assert'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import * as core from '@actions/core'
@@ -6,6 +5,7 @@ import * as glob from '@actions/glob'
 import * as io from '@actions/io'
 import * as yaml from 'js-yaml'
 import { parseApplicationManifest } from './application.ts'
+import { type PartialMetadata, parseMetadata, writeMetadata } from './metadata.ts'
 
 type ApplicationContext = {
   overlay: string
@@ -39,11 +39,11 @@ export const syncServicesFromPrebuilt = async (inputs: Inputs): Promise<Service[
   await cleanupManifests(inputs)
 
   await copyServiceManifestsFromPrebuiltBranch(inputs)
-  await copyApplicationManifestsFromPrebuiltBranch(inputs)
+  await copyApplicationsFromPrebuiltBranch(inputs)
   await copyServiceManifestsFromOverridePrebuiltBranch(inputs)
-  await copyApplicationManifestsFromOverridePrebuiltBranch(inputs)
+  await copyApplicationsFromOverridePrebuiltBranch(inputs)
 
-  return await listApplicationManifests(inputs.namespaceDirectory)
+  return await listServices(inputs.namespaceDirectory)
 }
 
 const cleanupManifests = async (inputs: Inputs): Promise<void> => {
@@ -53,6 +53,7 @@ const cleanupManifests = async (inputs: Inputs): Promise<void> => {
     // These should be deployed by other workflows.
     ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/applications/*--${service}.yaml`),
     ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/services/${service}/*.yaml`),
+    ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/services/${service}/metadata.json`),
     // Keep the .git directory.
     `!${inputs.namespaceDirectory}/.git/**`,
   ]
@@ -65,6 +66,14 @@ const cleanupManifests = async (inputs: Inputs): Promise<void> => {
 }
 
 const copyServiceManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
+  if (inputs.prebuiltBranch.aggregateToNamespaceDirectory) {
+    // Always create the directory even if there are no aggregated services,
+    // so that an Application can refer to the directory.
+    const placeholderPath = `${inputs.namespaceDirectory}/aggregated-services/.gitkeep`
+    core.info(`Writing ${placeholderPath}`)
+    await io.mkdirP(path.dirname(placeholderPath))
+    await fs.writeFile(placeholderPath, '')
+  }
   const overriddenServices = inputs.override?.services ?? []
   const patterns = [
     `${inputs.prebuiltBranch.directory}/services/*/*.yaml`,
@@ -78,6 +87,12 @@ const copyServiceManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
   for await (const prebuiltServiceManifestPath of globber.globGenerator()) {
     const service = path.basename(path.dirname(prebuiltServiceManifestPath))
     if (inputs.prebuiltBranch.aggregateToNamespaceDirectory) {
+      core.info(`Copying the service manifest of ${service} into aggregated-services`)
+      await copyServiceManifest(
+        prebuiltServiceManifestPath,
+        `${inputs.namespaceDirectory}/aggregated-services/${service}--${path.basename(prebuiltServiceManifestPath)}`,
+        inputs.substituteVariables,
+      )
       core.info(`Copying the service manifest of ${service} into applications`)
       await copyServiceManifest(
         prebuiltServiceManifestPath,
@@ -130,77 +145,114 @@ const copyServiceManifest = async (from: string, to: string, substituteVariables
   await fs.writeFile(to, content)
 }
 
-const copyApplicationManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
+const copyApplicationsFromPrebuiltBranch = async (inputs: Inputs) => {
   if (inputs.prebuiltBranch.aggregateToNamespaceDirectory) {
     return
   }
-  const overriddenServices = inputs.override?.services ?? []
-  const patterns = [
-    `${inputs.prebuiltBranch.directory}/applications/*--*.yaml`,
+  const excludedServices = new Set([
     // Keep the changed services.
-    ...inputs.changedServices.map((service) => `!${inputs.prebuiltBranch.directory}/applications/*--${service}.yaml`),
+    ...inputs.changedServices,
     // Exclude the overridden services.
-    ...overriddenServices.map((service) => `!${inputs.prebuiltBranch.directory}/applications/*--${service}.yaml`),
-  ]
-  core.info(`Copying the application manifests with patterns:\n${patterns.join('\n')}`)
-  const globber = await glob.create(patterns.join('\n'), { matchDirectories: false })
-  for await (const prebuiltApplicationManifestPath of globber.globGenerator()) {
-    const serviceMatcher = path.basename(prebuiltApplicationManifestPath).match(/--(.+?)\.yaml$/)
-    assert(serviceMatcher, `Path ${prebuiltApplicationManifestPath} must be of the form NAMESPACE--SERVICE.yaml`)
-    const service = serviceMatcher[1]
-    core.info(`Copying the application manifest of ${service}`)
-    await writeApplicationManifest({
+    ...(inputs.override?.services ?? []),
+  ])
+  const prebuiltServices = await readPrebuiltServices(inputs.prebuiltBranch.directory)
+  for (const [service, prebuiltMetadata] of prebuiltServices) {
+    if (excludedServices.has(service)) {
+      continue
+    }
+    await writeApplication({
       service,
       applicationContext: inputs.applicationContext,
       namespaceDirectory: inputs.namespaceDirectory,
       prebuiltBranch: inputs.prebuiltBranch.name,
-      prebuiltApplicationManifestPath,
+      prebuiltMetadata,
     })
   }
 }
 
-const copyApplicationManifestsFromOverridePrebuiltBranch = async (inputs: Inputs) => {
+const copyApplicationsFromOverridePrebuiltBranch = async (inputs: Inputs) => {
   const override = inputs.override
   if (override === undefined) {
     return
   }
-  const patterns = [
-    ...override.services.map((service) => `${override.prebuiltBranch.directory}/applications/*--${service}.yaml`),
-    // Do not overwrite the changed services.
-    ...inputs.changedServices.map((service) => `!${override.prebuiltBranch.directory}/applications/*--${service}.yaml`),
-  ]
-  core.info(`Copying the application manifests with patterns:\n${patterns.join('\n')}`)
-  const globber = await glob.create(patterns.join('\n'), { matchDirectories: false })
-  for await (const prebuiltApplicationManifestPath of globber.globGenerator()) {
-    const serviceMatcher = path.basename(prebuiltApplicationManifestPath).match(/--(.+?)\.yaml$/)
-    assert(serviceMatcher, `Path ${prebuiltApplicationManifestPath} must be of the form NAMESPACE--SERVICE.yaml`)
-    const service = serviceMatcher[1]
-    core.info(`Copying the application manifest of ${service}`)
-    await writeApplicationManifest({
+  const overriddenServices = new Set(override.services)
+  // Do not overwrite the changed services.
+  const changedServices = new Set(inputs.changedServices)
+  const prebuiltServices = await readPrebuiltServices(override.prebuiltBranch.directory)
+  for (const [service, prebuiltMetadata] of prebuiltServices) {
+    if (!overriddenServices.has(service) || changedServices.has(service)) {
+      continue
+    }
+    await writeApplication({
       service,
       applicationContext: inputs.applicationContext,
       namespaceDirectory: inputs.namespaceDirectory,
       prebuiltBranch: override.prebuiltBranch.name,
-      prebuiltApplicationManifestPath,
+      prebuiltMetadata,
     })
   }
 }
 
-type WriteApplicationManifestInputs = {
+// Read the metadata of services in the prebuilt branch.
+// If metadata.json does not exist, read the Application manifest instead.
+const readPrebuiltServices = async (prebuiltDirectory: string): Promise<Map<string, PartialMetadata>> => {
+  const services = new Map<string, PartialMetadata>()
+
+  const applicationManifestGlob = await glob.create(`${prebuiltDirectory}/applications/*--*.yaml`, {
+    matchDirectories: false,
+  })
+  for await (const applicationManifestPath of applicationManifestGlob.globGenerator()) {
+    const serviceMatcher = path.basename(applicationManifestPath).match(/--(.+?)\.yaml$/)
+    if (!serviceMatcher) {
+      continue
+    }
+    const service = serviceMatcher[1]
+    const application = await parseApplicationManifest(applicationManifestPath)
+    if (application instanceof Error) {
+      core.info(`Ignored an invalid application manifest: ${applicationManifestPath}: ${String(application)}`)
+      continue
+    }
+    services.set(service, {
+      'github.action': application.metadata.annotations['github.action'],
+      'github.head-ref': application.metadata.annotations['github.head-ref'],
+      'github.head-sha': application.metadata.annotations['github.head-sha'],
+    })
+  }
+
+  const metadataGlob = await glob.create(`${prebuiltDirectory}/services/*/metadata.json`, { matchDirectories: false })
+  for await (const metadataPath of metadataGlob.globGenerator()) {
+    const service = path.basename(path.dirname(metadataPath))
+    const metadata = await parseMetadata(metadataPath)
+    if (metadata instanceof Error) {
+      core.info(`Ignored an invalid metadata: ${metadataPath}: ${String(metadata)}`)
+      continue
+    }
+    services.set(service, metadata)
+  }
+  return services
+}
+
+type WriteApplicationInputs = {
   service: string
   applicationContext: ApplicationContext
   namespaceDirectory: string
   prebuiltBranch: string
-  prebuiltApplicationManifestPath: string
+  prebuiltMetadata: PartialMetadata
 }
 
-const writeApplicationManifest = async (inputs: WriteApplicationManifestInputs) => {
-  const prebuiltApplication = await parseApplicationManifest(inputs.prebuiltApplicationManifestPath)
-  if (prebuiltApplication instanceof Error) {
-    const error: Error = prebuiltApplication
-    core.info(`Ignored an invalid application manifest: ${inputs.prebuiltApplicationManifestPath}: ${String(error)}`)
-    return
-  }
+const writeApplication = async (inputs: WriteApplicationInputs) => {
+  // Do not inherit the annotations of the prebuilt branch,
+  // because the deployment-url points to the GitHub Deployment of the prebuilt branch.
+  const metadataPath = `${inputs.namespaceDirectory}/services/${inputs.service}/metadata.json`
+  core.info(`Writing the metadata: ${metadataPath}`)
+  await io.mkdirP(path.dirname(metadataPath))
+  await writeMetadata(metadataPath, {
+    'github.action': 'bootstrap-pull-request',
+    'github.head-ref': inputs.prebuiltMetadata['github.head-ref'],
+    'github.head-sha': inputs.prebuiltMetadata['github.head-sha'],
+    'built-from-prebuilt-branch': inputs.prebuiltBranch,
+    annotations: {},
+  })
 
   const application = {
     apiVersion: 'argoproj.io/v1alpha1',
@@ -211,8 +263,8 @@ const writeApplicationManifest = async (inputs: WriteApplicationManifestInputs) 
       finalizers: ['resources-finalizer.argocd.argoproj.io'],
       annotations: {
         'github.action': 'bootstrap-pull-request',
-        'github.head-ref': prebuiltApplication.metadata.annotations['github.head-ref'],
-        'github.head-sha': prebuiltApplication.metadata.annotations['github.head-sha'],
+        'github.head-ref': inputs.prebuiltMetadata['github.head-ref'],
+        'github.head-sha': inputs.prebuiltMetadata['github.head-sha'],
         'built-from-prebuilt-branch': inputs.prebuiltBranch,
       },
     },
@@ -259,8 +311,11 @@ export type Service = {
   }
 }
 
-const listApplicationManifests = async (namespaceDirectory: string): Promise<Service[]> => {
-  const services: Service[] = []
+// List the services in the namespace branch.
+// If metadata.json does not exist, read the Application manifest instead.
+const listServices = async (namespaceDirectory: string): Promise<Service[]> => {
+  const metadataByService = new Map<string, PartialMetadata>()
+
   const applicationManifestGlob = await glob.create(`${namespaceDirectory}/applications/*.yaml`, {
     matchDirectories: false,
   })
@@ -270,14 +325,31 @@ const listApplicationManifests = async (namespaceDirectory: string): Promise<Ser
       continue
     }
     const service = path.basename(application.spec.source.path)
-    switch (application.metadata.annotations['github.action']) {
+    metadataByService.set(service, application.metadata.annotations)
+  }
+
+  const metadataGlob = await glob.create(`${namespaceDirectory}/services/*/metadata.json`, { matchDirectories: false })
+  for await (const metadataPath of metadataGlob.globGenerator()) {
+    const metadata = await parseMetadata(metadataPath)
+    if (metadata instanceof Error) {
+      continue
+    }
+    const service = path.basename(path.dirname(metadataPath))
+    metadataByService.set(service, metadata)
+  }
+
+  const services: Service[] = []
+  const sortedServices = [...metadataByService.keys()].sort()
+  for (const service of sortedServices) {
+    const metadata = metadataByService.get(service)
+    switch (metadata?.['github.action']) {
       case 'git-push-service':
         services.push({
           service,
           builtFrom: {
             pullRequest: {
-              headRef: application.metadata.annotations['github.head-ref'],
-              headSha: application.metadata.annotations['github.head-sha'],
+              headRef: metadata['github.head-ref'],
+              headSha: metadata['github.head-sha'],
             },
           },
         })
@@ -287,10 +359,10 @@ const listApplicationManifests = async (namespaceDirectory: string): Promise<Ser
           service,
           builtFrom: {
             prebuilt: {
-              prebuiltBranch: application.metadata.annotations['built-from-prebuilt-branch'],
+              prebuiltBranch: metadata['built-from-prebuilt-branch'],
               builtFrom: {
-                headRef: application.metadata.annotations['github.head-ref'],
-                headSha: application.metadata.annotations['github.head-sha'],
+                headRef: metadata['github.head-ref'],
+                headSha: metadata['github.head-sha'],
               },
             },
           },
