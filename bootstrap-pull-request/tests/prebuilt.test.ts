@@ -69,8 +69,8 @@ describe('syncServicesFromPrebuilt', () => {
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['a', 'b', 'c'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/generated.yaml`), serviceA)
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/b/generated.yaml`), serviceB)
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/a`), ['generated.yaml', 'metadata.json'])
-    assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/metadata.json`), metadataA)
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/a`), ['generated.yaml'])
+    assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/a/metadata.json`), metadataA)
   })
 
   it('reads the metadata from the prebuilt branch', async () => {
@@ -117,7 +117,7 @@ describe('syncServicesFromPrebuilt', () => {
     ])
     // The annotations of the prebuilt branch should not be inherited
     assert.strictEqual(
-      await readContent(`${namespaceDirectory}/services/a/metadata.json`),
+      await readContent(`${namespaceDirectory}/metadata/a/metadata.json`),
       `\
 {
   "github.action": "bootstrap-pull-request",
@@ -128,14 +128,61 @@ describe('syncServicesFromPrebuilt', () => {
 }
 `,
     )
-    assert.strictEqual(await readContent(`${namespaceDirectory}/services/b/metadata.json`), metadataB)
+    assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/b/metadata.json`), metadataB)
+  })
+
+  it('reads the metadata written by the previous version from the prebuilt branch', async () => {
+    const namespaceDirectory = await createEmptyDirectory()
+
+    const services = await syncServicesFromPrebuilt({
+      applicationContext: {
+        overlay: 'pr',
+        namespace: 'pr-123',
+        project: 'source-repository',
+        destinationRepository: 'octocat/destination-repository',
+      },
+      changedServices: [],
+      prebuiltBranch: {
+        name: 'prebuilt/source-repository/pr',
+        directory: `${import.meta.dirname}/fixtures/prebuilt-legacy-metadata`,
+        aggregateToNamespaceDirectory: false,
+      },
+      namespaceDirectory,
+      substituteVariables: new Map<string, string>([['NAMESPACE', 'pr-123']]),
+    })
+
+    assert.deepStrictEqual<Service[]>(services, [
+      {
+        service: 'a',
+        builtFrom: {
+          prebuilt: {
+            prebuiltBranch: 'prebuilt/source-repository/pr',
+            builtFrom: { headRef: 'main', headSha: 'metadata-sha' },
+          },
+        },
+      },
+      {
+        service: 'b',
+        builtFrom: {
+          prebuilt: {
+            prebuiltBranch: 'prebuilt/source-repository/pr',
+            builtFrom: { headRef: 'main', headSha: 'main-branch-sha' },
+          },
+        },
+      },
+    ])
+    // The metadata should not be copied into the source directory of Application
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/a`), ['generated.yaml'])
   })
 
   it('keeps the metadata of the changed services', async () => {
     const namespaceDirectory = await createEmptyDirectory()
     await fs.mkdir(`${namespaceDirectory}/services/a`, { recursive: true })
     await fs.writeFile(`${namespaceDirectory}/services/a/generated.yaml`, 'this-should-be-kept')
-    await fs.writeFile(`${namespaceDirectory}/services/a/metadata.json`, existingMetadataA)
+    // The metadata written by the previous version should be removed
+    await fs.writeFile(`${namespaceDirectory}/services/a/metadata.json`, 'this-should-be-removed')
+    await fs.mkdir(`${namespaceDirectory}/metadata/a`, { recursive: true })
+    await fs.writeFile(`${namespaceDirectory}/metadata/a/metadata.json`, existingMetadataA)
 
     const services = await syncServicesFromPrebuilt({
       applicationContext: {
@@ -183,7 +230,8 @@ describe('syncServicesFromPrebuilt', () => {
         },
       },
     ])
-    assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/metadata.json`), existingMetadataA)
+    assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/a/metadata.json`), existingMetadataA)
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/a`), ['generated.yaml'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/generated.yaml`), 'this-should-be-kept')
   })
 
@@ -371,7 +419,7 @@ describe('syncServicesFromPrebuilt', () => {
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['a', 'c'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/generated.yaml`), serviceA)
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/c/generated.yaml`), serviceC)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/services/c/metadata.json`), metadataC)
+    assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/c/metadata.json`), metadataC)
   })
 })
 
@@ -518,7 +566,7 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory', () => {
     assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--c.yaml`), applicationC)
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['c'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/c/generated.yaml`), serviceC)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/services/c/metadata.json`), metadataC)
+    assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/c/metadata.json`), metadataC)
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/aggregated-services`), [
       '.gitkeep',
       'a--generated.yaml',
@@ -639,8 +687,6 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/a
-    directory:
-      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -667,8 +713,6 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/a
-    directory:
-      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -696,8 +740,6 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/b
-    directory:
-      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123
@@ -725,8 +767,6 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/c
-    directory:
-      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123

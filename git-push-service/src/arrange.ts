@@ -42,9 +42,14 @@ const writeMetadata = async (inputs: Inputs) => {
     'github.head-sha': inputs.currentHeadSha,
     annotations: parseApplicationAnnotations(inputs.applicationAnnotations),
   }
-  const destination = `${inputs.workspace}/services/${inputs.service}/metadata.json`
+  const destination = `${inputs.workspace}/metadata/${inputs.service}/metadata.json`
   core.info(`Writing the metadata to ${destination}`)
+  await io.mkdirP(path.dirname(destination))
   await fs.writeFile(destination, `${JSON.stringify(metadata, null, 2)}\n`)
+
+  // Remove the metadata written by the previous version.
+  // It must not exist in the source directory of Application.
+  await io.rmRF(`${inputs.workspace}/services/${inputs.service}/metadata.json`)
 }
 
 const writeApplicationManifest = async (inputs: Inputs) => {
@@ -68,10 +73,6 @@ const writeApplicationManifest = async (inputs: Inputs) => {
         repoURL: `https://github.com/${inputs.destinationRepository}.git`,
         targetRevision: inputs.branch,
         path: `services/${inputs.service}`,
-        // metadata.json is not a Kubernetes manifest
-        directory: {
-          exclude: 'metadata.json',
-        },
       },
       destination: {
         server: `https://kubernetes.default.svc`,

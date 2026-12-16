@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises'
 import { z } from 'zod'
 
-// Metadata of a service in services/<service>/metadata.json.
+// Metadata of a service in metadata/<service>/metadata.json.
 const Metadata = z.object({
   // The top-level keys are the state of the actions.
   'github.action': z.string(),

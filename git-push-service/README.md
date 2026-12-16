@@ -55,13 +55,18 @@ It pushes the following files into a destination repository:
 destination-repository (branch: ns/${project}/${overlay}/${namespace})
 ├── applications
 |   └── ${namespace}--${service}.yaml
+├── metadata
+|   └── ${service}
+|       └── metadata.json
 └── services
     └── ${service}
-        ├── generated.yaml
-        └── metadata.json
+        └── generated.yaml
 ```
 
 It generates `metadata.json` of the service.
+It is written outside the source directory of the Application,
+so that Argo CD does not read it as a manifest and detects the type of source such as Kustomize.
+If `services/${service}/metadata.json` written by the previous version exists, this action removes it.
 
 ```json
 {

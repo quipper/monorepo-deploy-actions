@@ -53,7 +53,7 @@ const cleanupManifests = async (inputs: Inputs): Promise<void> => {
     // These should be deployed by other workflows.
     ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/applications/*--${service}.yaml`),
     ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/services/${service}/*.yaml`),
-    ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/services/${service}/metadata.json`),
+    ...inputs.changedServices.map((service) => `!${inputs.namespaceDirectory}/metadata/${service}/metadata.json`),
     // Keep the .git directory.
     `!${inputs.namespaceDirectory}/.git/**`,
   ]
@@ -219,8 +219,7 @@ const readPrebuiltServices = async (prebuiltDirectory: string): Promise<Map<stri
     })
   }
 
-  const metadataGlob = await glob.create(`${prebuiltDirectory}/services/*/metadata.json`, { matchDirectories: false })
-  for await (const metadataPath of metadataGlob.globGenerator()) {
+  for await (const metadataPath of globMetadata(prebuiltDirectory)) {
     const service = path.basename(path.dirname(metadataPath))
     const metadata = await parseMetadata(metadataPath)
     if (metadata instanceof Error) {
@@ -230,6 +229,16 @@ const readPrebuiltServices = async (prebuiltDirectory: string): Promise<Map<stri
     services.set(service, metadata)
   }
   return services
+}
+
+// Find the metadata of services in the directory.
+// For backward compatibility, it also finds services/<service>/metadata.json written by the previous version.
+// metadata/<service>/metadata.json takes precedence over it.
+async function* globMetadata(directory: string): AsyncGenerator<string> {
+  for (const pattern of [`${directory}/services/*/metadata.json`, `${directory}/metadata/*/metadata.json`]) {
+    const globber = await glob.create(pattern, { matchDirectories: false })
+    yield* globber.globGenerator()
+  }
 }
 
 type WriteApplicationInputs = {
@@ -243,7 +252,7 @@ type WriteApplicationInputs = {
 const writeApplication = async (inputs: WriteApplicationInputs) => {
   // Do not inherit the annotations of the prebuilt branch,
   // because the deployment-url points to the GitHub Deployment of the prebuilt branch.
-  const metadataPath = `${inputs.namespaceDirectory}/services/${inputs.service}/metadata.json`
+  const metadataPath = `${inputs.namespaceDirectory}/metadata/${inputs.service}/metadata.json`
   core.info(`Writing the metadata: ${metadataPath}`)
   await io.mkdirP(path.dirname(metadataPath))
   await writeMetadata(metadataPath, {
@@ -274,10 +283,6 @@ const writeApplication = async (inputs: WriteApplicationInputs) => {
         repoURL: `https://github.com/${inputs.applicationContext.destinationRepository}.git`,
         targetRevision: `ns/${inputs.applicationContext.project}/${inputs.applicationContext.overlay}/${inputs.applicationContext.namespace}`,
         path: `services/${inputs.service}`,
-        // metadata.json is not a Kubernetes manifest
-        directory: {
-          exclude: 'metadata.json',
-        },
       },
       destination: {
         server: `https://kubernetes.default.svc`,
@@ -332,8 +337,7 @@ const listServices = async (namespaceDirectory: string): Promise<Service[]> => {
     metadataByService.set(service, application.metadata.annotations)
   }
 
-  const metadataGlob = await glob.create(`${namespaceDirectory}/services/*/metadata.json`, { matchDirectories: false })
-  for await (const metadataPath of metadataGlob.globGenerator()) {
+  for await (const metadataPath of globMetadata(namespaceDirectory)) {
     const metadata = await parseMetadata(metadataPath)
     if (metadata instanceof Error) {
       continue

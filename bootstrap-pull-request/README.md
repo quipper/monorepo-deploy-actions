@@ -61,14 +61,17 @@ It creates the following directory structure.
 .
 ├── applications
 |   └── ${namespace}--${service}.yaml
+├── metadata
+|   └── ${service}
+|       └── metadata.json
 └── services
     └── ${service}
-        ├── generated.yaml
-        └── metadata.json
+        └── generated.yaml
 ```
 
 This action writes `metadata.json` for each service copied from the prebuilt branch.
 It inherits `github.head-ref` and `github.head-sha` from `metadata.json` of the prebuilt branch.
+For backward compatibility, it also reads `services/${service}/metadata.json` of the prebuilt branch.
 If it does not exist, this action reads the Application manifest of the prebuilt branch instead.
 It does not inherit `annotations`, because they are specific to the deployment of the prebuilt branch.
 
@@ -179,10 +182,12 @@ Here is the directory structure.
 ├── applications
 |   ├── ${namespace}--${changed-service}.yaml
 |   └── ${namespace}--${prebuilt-service}--generated.yaml
+├── metadata
+|   └── ${changed-service}
+|       └── metadata.json
 └── services
     └── ${changed-service}
-        ├── generated.yaml
-        └── metadata.json
+        └── generated.yaml
 ```
 
 This action writes the aggregated manifests into both `aggregated-services` and `applications`.

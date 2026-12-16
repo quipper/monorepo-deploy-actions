@@ -102,14 +102,17 @@ jobs:
         working-directory: namespace-branch
         run: |
           find . -type f -not -path './.git/*'
-          jq . services/a/metadata.json services/b/metadata.json
+          jq . metadata/a/metadata.json metadata/b/metadata.json
           # metadata.json takes precedence over the Application manifest
-          jq -e '."github.action" == "bootstrap-pull-request"' services/a/metadata.json
-          jq -e '."github.head-sha" == "metadata-sha"' services/a/metadata.json
+          jq -e '."github.action" == "bootstrap-pull-request"' metadata/a/metadata.json
+          jq -e '."github.head-sha" == "metadata-sha"' metadata/a/metadata.json
           # The annotations of the prebuilt branch should not be inherited
-          jq -e '.annotations == {}' services/a/metadata.json
+          jq -e '.annotations == {}' metadata/a/metadata.json
           # Fallback to the Application manifest if metadata.json does not exist
-          jq -e '."github.head-sha" == "main-branch-sha"' services/b/metadata.json
+          jq -e '."github.head-sha" == "main-branch-sha"' metadata/b/metadata.json
+          # metadata.json must not exist in the source directory of Application
+          test ! -f services/a/metadata.json
+          test ! -f services/b/metadata.json
 
       # This action should be idempotent
       - uses: ./bootstrap-pull-request
