@@ -24,11 +24,13 @@ it('writes the service and application manifests', async () => {
   })
 
   assert.strictEqual(await readContent(path.join(workspace, `applications/namespace--a.yaml`)), applicationA)
-  assert.strictEqual(await readContent(path.join(workspace, `services/a/metadata.json`)), metadataA)
+  assert.strictEqual(await readContent(path.join(workspace, `metadata/a/metadata.json`)), metadataA)
   assert.strictEqual(
     await readContent(path.join(workspace, `services/a/generated.yaml`)),
     await readContent(path.join(import.meta.dirname, `fixtures/a/generated.yaml`)),
   )
+  // The metadata written by the previous version should be removed
+  assert.deepStrictEqual(await fs.readdir(path.join(workspace, `services/a`)), ['generated.yaml'])
 })
 
 it('concatenates the service manifests if multiple are given', async () => {
@@ -84,7 +86,7 @@ it('overwrites if a file exists', async () => {
   })
 
   assert.strictEqual(await readContent(path.join(workspace, `applications/namespace--a.yaml`)), applicationA)
-  assert.strictEqual(await readContent(path.join(workspace, `services/a/metadata.json`)), metadataA)
+  assert.strictEqual(await readContent(path.join(workspace, `metadata/a/metadata.json`)), metadataA)
   assert.strictEqual(
     await readContent(path.join(workspace, `services/a/generated.yaml`)),
     await readContent(path.join(import.meta.dirname, `fixtures/a/generated.yaml`)),
@@ -108,7 +110,7 @@ it('writes the empty annotations to the metadata if no annotation is given', asy
   })
 
   assert.strictEqual(
-    await readContent(path.join(workspace, `services/a/metadata.json`)),
+    await readContent(path.join(workspace, `metadata/a/metadata.json`)),
     `\
 {
   "github.action": "git-push-service",
@@ -137,7 +139,7 @@ it('does not overwrite the top-level keys by the annotations', async () => {
   })
 
   assert.strictEqual(
-    await readContent(path.join(workspace, `services/a/metadata.json`)),
+    await readContent(path.join(workspace, `metadata/a/metadata.json`)),
     `\
 {
   "github.action": "git-push-service",
@@ -181,8 +183,6 @@ spec:
     repoURL: https://github.com/octocat/manifests.git
     targetRevision: ns/project/overlay/namespace
     path: services/a
-    directory:
-      exclude: metadata.json
   destination:
     server: https://kubernetes.default.svc
     namespace: namespace
