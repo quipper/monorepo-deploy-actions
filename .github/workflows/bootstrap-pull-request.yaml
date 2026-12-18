@@ -130,10 +130,16 @@ jobs:
           path: namespace-branch-aggregated
       - name: Check the namespace branch with aggregate-prebuilt-services-to-namespace-directory
         working-directory: namespace-branch-aggregated
+        env:
+          NAMESPACE: pr-${{ github.event.number }}
         run: |
           find . -type f -not -path './.git/*'
-          test -f aggregated-services/.gitkeep
-          yq . aggregated-services/a--generated.yaml aggregated-services/b--generated.yaml
+          yq . services/aggregated-prebuilt-services/a--generated.yaml services/aggregated-prebuilt-services/b--generated.yaml
+          yq -e '.spec.source.path == "services/aggregated-prebuilt-services"' "applications/${NAMESPACE}--aggregated-prebuilt-services.yaml"
+          jq -e '."github.action" == "bootstrap-pull-request"' metadata/aggregated-prebuilt-services/metadata.json
+          # The aggregated services should not be put into their service directories
+          test ! -d services/a
+          test ! -d services/b
 
       - name: Clean up the namespace branch
         continue-on-error: true
