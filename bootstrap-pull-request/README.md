@@ -168,33 +168,48 @@ graph TB
 ## Aggregate prebuilt services to the namespace directory
 
 For a large monorepo, Argo CD may have performance issues when there are many directories to watch.
-To mitigate the issue, you can aggregate the prebuilt services into the namespace directory.
+To mitigate the issue, you can aggregate the prebuilt services into a single service.
 
 When `aggregate-prebuilt-services-to-namespace-directory` is set to `true`,
-this action copies the prebuilt manifests into the namespace directory instead of their service directories.
+this action copies the prebuilt manifests into the single service `aggregated-prebuilt-services`
+instead of their service directories.
 Here is the directory structure.
 
 ```
 .
-├── aggregated-services
-|   ├── .gitkeep
-|   └── ${prebuilt-service}--generated.yaml
 ├── applications
 |   ├── ${namespace}--${changed-service}.yaml
-|   └── ${namespace}--${prebuilt-service}--generated.yaml
+|   └── ${namespace}--aggregated-prebuilt-services.yaml
 ├── metadata
-|   └── ${changed-service}
+|   ├── ${changed-service}
+|   |   └── metadata.json
+|   └── aggregated-prebuilt-services
 |       └── metadata.json
 └── services
-    └── ${changed-service}
-        └── generated.yaml
+    ├── ${changed-service}
+    |   └── generated.yaml
+    └── aggregated-prebuilt-services
+        └── ${prebuilt-service}--generated.yaml
 ```
 
-This action writes the aggregated manifests into both `aggregated-services` and `applications`.
-It always creates `aggregated-services` even if there are no aggregated services,
-so that an Application can refer to the directory.
-It does not write `metadata.json` for the aggregated services,
-because they do not have their own Application.
+Since `aggregated-prebuilt-services` has the same structure as a service,
+an ApplicationSet can generate the Application for it by the same template.
+Do not use `aggregated-prebuilt-services` as a service name.
+
+This action writes `metadata.json` and the Application manifest of `aggregated-prebuilt-services`
+only if there is at least one aggregated service.
+It leaves `github.head-ref` and `github.head-sha` empty, because the aggregated services are built from different commits.
+This action does not include `aggregated-prebuilt-services` in the `services` output.
+
+```json
+{
+  "github.action": "bootstrap-pull-request",
+  "github.head-ref": "",
+  "github.head-sha": "",
+  "built-from-prebuilt-branch": "prebuilt/source-repository/main",
+  "annotations": {}
+}
+```
 
 ## Specification
 

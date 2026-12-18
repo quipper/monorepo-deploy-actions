@@ -449,24 +449,35 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory', () => {
     ])
 
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/applications`), [
-      'pr-123--a--generated.yaml',
-      'pr-123--b--generated.yaml',
-      'pr-123--c--generated.yaml',
+      'pr-123--aggregated-prebuilt-services.yaml',
     ])
-    assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--a--generated.yaml`), serviceA)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--b--generated.yaml`), serviceB)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--c--generated.yaml`), serviceC)
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/aggregated-services`), [
-      '.gitkeep',
+    assert.strictEqual(
+      await readContent(`${namespaceDirectory}/applications/pr-123--aggregated-prebuilt-services.yaml`),
+      applicationAggregated,
+    )
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['aggregated-prebuilt-services'])
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/aggregated-prebuilt-services`), [
       'a--generated.yaml',
       'b--generated.yaml',
       'c--generated.yaml',
     ])
-    assert.strictEqual(await readContent(`${namespaceDirectory}/aggregated-services/a--generated.yaml`), serviceA)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/aggregated-services/b--generated.yaml`), serviceB)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/aggregated-services/c--generated.yaml`), serviceC)
-    // No metadata for the aggregated services
-    await assert.rejects(fs.readdir(`${namespaceDirectory}/services`), { code: 'ENOENT' })
+    assert.strictEqual(
+      await readContent(`${namespaceDirectory}/services/aggregated-prebuilt-services/a--generated.yaml`),
+      serviceA,
+    )
+    assert.strictEqual(
+      await readContent(`${namespaceDirectory}/services/aggregated-prebuilt-services/b--generated.yaml`),
+      serviceB,
+    )
+    assert.strictEqual(
+      await readContent(`${namespaceDirectory}/services/aggregated-prebuilt-services/c--generated.yaml`),
+      serviceC,
+    )
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/metadata`), ['aggregated-prebuilt-services'])
+    assert.strictEqual(
+      await readContent(`${namespaceDirectory}/metadata/aggregated-prebuilt-services/metadata.json`),
+      metadataAggregated,
+    )
   })
 
   it('does not overwrite the changed services', async () => {
@@ -508,13 +519,15 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory', () => {
 
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/applications`), [
       'pr-123--a.yaml',
-      'pr-123--b--generated.yaml',
-      'pr-123--c--generated.yaml',
+      'pr-123--aggregated-prebuilt-services.yaml',
     ])
     assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--a.yaml`), existingApplicationA)
-    assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--b--generated.yaml`), serviceB)
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['a'])
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['a', 'aggregated-prebuilt-services'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/a/generated.yaml`), 'this-should-be-kept')
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/aggregated-prebuilt-services`), [
+      'b--generated.yaml',
+      'c--generated.yaml',
+    ])
   })
 
   it('copies the manifests from the overridden prebuilt branch', async () => {
@@ -558,24 +571,22 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory', () => {
       },
     ])
     assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/applications`), [
-      'pr-123--a--generated.yaml',
       // pr-123--b.yaml should not exist
+      'pr-123--aggregated-prebuilt-services.yaml',
       'pr-123--c.yaml',
     ])
-    assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--a--generated.yaml`), serviceA)
     assert.strictEqual(await readContent(`${namespaceDirectory}/applications/pr-123--c.yaml`), applicationC)
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['c'])
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services`), ['aggregated-prebuilt-services', 'c'])
     assert.strictEqual(await readContent(`${namespaceDirectory}/services/c/generated.yaml`), serviceC)
     assert.strictEqual(await readContent(`${namespaceDirectory}/metadata/c/metadata.json`), metadataC)
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/aggregated-services`), [
-      '.gitkeep',
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/aggregated-prebuilt-services`), [
       'a--generated.yaml',
     ])
   })
 })
 
 describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory and no aggregated service', () => {
-  it('creates the aggregated-services directory', async () => {
+  it('does not create the aggregated service', async () => {
     const namespaceDirectory = await createEmptyDirectory()
 
     const services = await syncServicesFromPrebuilt({
@@ -597,14 +608,20 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory and no agg
     })
 
     assert.deepStrictEqual<Service[]>(services, [])
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/aggregated-services`), ['.gitkeep'])
+    await assert.rejects(fs.readdir(`${namespaceDirectory}/services`), { code: 'ENOENT' })
+    await assert.rejects(fs.readdir(`${namespaceDirectory}/metadata`), { code: 'ENOENT' })
+    await assert.rejects(fs.readdir(`${namespaceDirectory}/applications`), { code: 'ENOENT' })
   })
 
-  it('deletes the aggregated-services directory if aggregateToNamespaceDirectory is disabled', async () => {
+  it('deletes the aggregated service if aggregateToNamespaceDirectory is disabled', async () => {
     const namespaceDirectory = await createEmptyDirectory()
-    await fs.mkdir(`${namespaceDirectory}/aggregated-services`)
-    await fs.writeFile(`${namespaceDirectory}/aggregated-services/.gitkeep`, '')
-    await fs.writeFile(`${namespaceDirectory}/aggregated-services/a--generated.yaml`, 'this-should-be-deleted')
+    await fs.mkdir(`${namespaceDirectory}/services/aggregated-prebuilt-services`, { recursive: true })
+    await fs.mkdir(`${namespaceDirectory}/metadata/aggregated-prebuilt-services`, { recursive: true })
+    await fs.writeFile(
+      `${namespaceDirectory}/services/aggregated-prebuilt-services/a--generated.yaml`,
+      'this-should-be-deleted',
+    )
+    await fs.writeFile(`${namespaceDirectory}/metadata/aggregated-prebuilt-services/metadata.json`, metadataAggregated)
 
     await syncServicesFromPrebuilt({
       applicationContext: {
@@ -623,9 +640,20 @@ describe('syncServicesFromPrebuilt with aggregateToNamespaceDirectory and no agg
       substituteVariables: new Map<string, string>([['NAMESPACE', 'pr-123']]),
     })
 
-    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/aggregated-services`), [])
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/services/aggregated-prebuilt-services`), [])
+    assert.deepStrictEqual(await fs.readdir(`${namespaceDirectory}/metadata/aggregated-prebuilt-services`), [])
   })
 })
+
+const metadataAggregated = `\
+{
+  "github.action": "bootstrap-pull-request",
+  "github.head-ref": "",
+  "github.head-sha": "",
+  "built-from-prebuilt-branch": "prebuilt/source-repository/pr",
+  "annotations": {}
+}
+`
 
 const metadataA = `\
 {
@@ -740,6 +768,33 @@ spec:
     repoURL: https://github.com/octocat/destination-repository.git
     targetRevision: ns/source-repository/pr/pr-123
     path: services/b
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pr-123
+  syncPolicy:
+    automated:
+      prune: true
+`
+
+const applicationAggregated = `\
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pr-123--aggregated-prebuilt-services
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    github.action: bootstrap-pull-request
+    github.head-ref: ''
+    github.head-sha: ''
+    built-from-prebuilt-branch: prebuilt/source-repository/pr
+spec:
+  project: source-repository
+  source:
+    repoURL: https://github.com/octocat/destination-repository.git
+    targetRevision: ns/source-repository/pr/pr-123
+    path: services/aggregated-prebuilt-services
   destination:
     server: https://kubernetes.default.svc
     namespace: pr-123

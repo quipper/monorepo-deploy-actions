@@ -65,15 +65,11 @@ const cleanupManifests = async (inputs: Inputs): Promise<void> => {
   }
 }
 
+// The aggregated services are put into this service.
+// It is treated as a service, so that the same Application template can be applied.
+const AGGREGATED_PREBUILT_SERVICES = 'aggregated-prebuilt-services'
+
 const copyServiceManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
-  if (inputs.prebuiltBranch.aggregateToNamespaceDirectory) {
-    // Always create the directory even if there are no aggregated services,
-    // so that an Application can refer to the directory.
-    const placeholderPath = `${inputs.namespaceDirectory}/aggregated-services/.gitkeep`
-    core.info(`Writing ${placeholderPath}`)
-    await io.mkdirP(path.dirname(placeholderPath))
-    await fs.writeFile(placeholderPath, '')
-  }
   const overriddenServices = inputs.override?.services ?? []
   const patterns = [
     `${inputs.prebuiltBranch.directory}/services/*/*.yaml`,
@@ -84,21 +80,17 @@ const copyServiceManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
   ]
   core.info(`Copying the service manifests with patterns:\n${patterns.join('\n')}`)
   const globber = await glob.create(patterns.join('\n'), { matchDirectories: false })
+  let aggregatedCount = 0
   for await (const prebuiltServiceManifestPath of globber.globGenerator()) {
     const service = path.basename(path.dirname(prebuiltServiceManifestPath))
     if (inputs.prebuiltBranch.aggregateToNamespaceDirectory) {
-      core.info(`Copying the service manifest of ${service} into aggregated-services`)
+      core.info(`Copying the service manifest of ${service} into ${AGGREGATED_PREBUILT_SERVICES}`)
       await copyServiceManifest(
         prebuiltServiceManifestPath,
-        `${inputs.namespaceDirectory}/aggregated-services/${service}--${path.basename(prebuiltServiceManifestPath)}`,
+        `${inputs.namespaceDirectory}/services/${AGGREGATED_PREBUILT_SERVICES}/${service}--${path.basename(prebuiltServiceManifestPath)}`,
         inputs.substituteVariables,
       )
-      core.info(`Copying the service manifest of ${service} into applications`)
-      await copyServiceManifest(
-        prebuiltServiceManifestPath,
-        `${inputs.namespaceDirectory}/applications/${inputs.applicationContext.namespace}--${service}--${path.basename(prebuiltServiceManifestPath)}`,
-        inputs.substituteVariables,
-      )
+      aggregatedCount++
     } else {
       core.info(`Copying the service manifest of ${service} into services`)
       await copyServiceManifest(
@@ -107,6 +99,22 @@ const copyServiceManifestsFromPrebuiltBranch = async (inputs: Inputs) => {
         inputs.substituteVariables,
       )
     }
+  }
+
+  if (aggregatedCount > 0) {
+    // The aggregated services are built from different commits.
+    // Leave github.head-ref and github.head-sha empty.
+    await writeApplication({
+      service: AGGREGATED_PREBUILT_SERVICES,
+      applicationContext: inputs.applicationContext,
+      namespaceDirectory: inputs.namespaceDirectory,
+      prebuiltBranch: inputs.prebuiltBranch.name,
+      prebuiltMetadata: {
+        'github.action': 'bootstrap-pull-request',
+        'github.head-ref': '',
+        'github.head-sha': '',
+      },
+    })
   }
 }
 
@@ -345,6 +353,9 @@ const listServices = async (namespaceDirectory: string): Promise<Service[]> => {
     const service = path.basename(path.dirname(metadataPath))
     metadataByService.set(service, metadata)
   }
+
+  // The aggregated services are not a real service.
+  metadataByService.delete(AGGREGATED_PREBUILT_SERVICES)
 
   const services: Service[] = []
   const sortedServices = [...metadataByService.keys()].sort()
