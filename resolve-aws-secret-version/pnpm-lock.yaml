@@ -211,8 +211,8 @@ importers:
         specifier: 24.19.4
         version: 24.19.4
       '@vercel/ncc':
-        specifier: 0.45.0
-        version: 0.45.0
+        specifier: 0.45.1
+        version: 0.45.1
       aws-sdk-client-mock:
         specifier: 4.1.0
         version: 4.1.0
@@ -500,8 +500,8 @@ packages:
   '@types/sinonjs__fake-timers@15.0.1':
     resolution: {integrity: sha512-Ko2tjWJq8oozHzHV+reuvS5KYIRAokHnGbDwGh/J64LntgpbuylF74ipEL24HCyRjf9FOlBiBHWBR1RlVKsI1w==}
 
-  '@vercel/ncc@0.45.0':
-    resolution: {integrity: sha512-8zPi1yO2mHpoKTD+e+Bf0ZT3e+sWHSOyGapm9s7b5R0gxJi3CiFTqmeQiMEyu6ejrz2s09M8JkEoUaTWjBJPQQ==}
+  '@vercel/ncc@0.45.1':
+    resolution: {integrity: sha512-hLLY3cTTbbTWDp2s358gihg7ALksYsd+CmwEC1vweK78kL4M30VZg5Uwqw9y0LwZmF0Awtbt/7ZQI54gWja9Ug==}
     hasBin: true
 
   argparse@3.0.4:
@@ -900,7 +900,7 @@ snapshots:
 
   '@types/sinonjs__fake-timers@15.0.1': {}
 
-  '@vercel/ncc@0.45.0': {}
+  '@vercel/ncc@0.45.1': {}
 
   argparse@3.0.4: {}
 
