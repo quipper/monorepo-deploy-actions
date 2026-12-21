@@ -208,8 +208,8 @@ importers:
         specifier: 0.45.1
         version: 0.45.1
       msw:
-        specifier: 3.0.9
-        version: 3.0.9(@types/node@24.19.4)(typescript@6.0.3)
+        specifier: 3.0.10
+        version: 3.0.10(@types/node@24.19.4)(typescript@6.0.3)
       pnpm:
         specifier: 12.27.0
         version: 12.27.0
@@ -583,8 +583,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  msw@3.0.9:
-    resolution: {integrity: sha512-QX4w5L7axiFhrFrGme5jVWTNpOI43lruNG4sdw2skd1+xNR3hssb7rECEGkaPQtaxekZ322iNkMgASw+DUKHfQ==}
+  msw@3.0.10:
+    resolution: {integrity: sha512-g9n4FWOLqISC49sEYkqbeTEB+q8DTk4f7FPTyxryuyIgKtR3vDz/ZyEidB+MD8915LTxgsnbbQAXIajkN2iB3A==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -994,7 +994,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  msw@3.0.9(@types/node@24.19.4)(typescript@6.0.3):
+  msw@3.0.10(@types/node@24.19.4)(typescript@6.0.3):
     dependencies:
       '@inquirer/confirm': 6.4.2(@types/node@24.19.4)
       '@msw/url': 0.1.3
