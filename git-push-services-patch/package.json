@@ -17,7 +17,7 @@
     "@biomejs/biome": "2.5.15",
     "@tsconfig/node24": "24.0.6",
     "@types/node": "24.19.4",
-    "@vercel/ncc": "0.45.0",
+    "@vercel/ncc": "0.45.1",
     "pnpm": "12.27.0",
     "typescript": "6.0.3"
   },
